@@ -1,10 +1,12 @@
+from asyncio import tasks
+
 from fastapi import FastAPI,Depends
 from sqlalchemy import text
 from database import engine,Base,get_db
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Query, Session
 from models import Task
-from schemas import TaskCreate, TaskResponse, TaskUpdate
-from fastapi import HTTPException
+from schemas import TaskCreate, TaskResponse, TaskUpdate,TaskPatch
+from fastapi import HTTPException,Query
 
 Base.metadata.create_all(bind=engine)
 
@@ -47,10 +49,41 @@ def create_task(
 
 
 @app.get("/tasks", response_model=list[TaskResponse])
-def get_tasks(
+def get_all_tasks(
+    completed: bool = None,
+    priority: str = Query(
+    default=None,
+    pattern="^(High|Medium|Low)$"
+    ),
+    sort: str = Query(default="newest", pattern="^(newest|oldest)$"),
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=5, ge=1, le=100),
     db: Session = Depends(get_db)
 ):
-    tasks = db.query(Task).all()
+    query = db.query(Task)
+
+    if completed is not None:
+        query = query.filter(Task.completed == completed)
+
+    if priority is not None:
+        query = query.filter(Task.priority == priority) 
+
+    if sort == "newest":
+        query = query.order_by(Task.created_at.desc())
+
+    elif sort == "oldest":
+        query = query.order_by(Task.created_at.asc())
+
+    offset = (page - 1) * limit
+
+    tasks = query.offset(offset).limit(limit).all()
+
+    return tasks    
+
+    tasks = query.all()
+
+    
+
     return tasks
 
 
@@ -114,3 +147,23 @@ def delete_task(
         "message": "Task deleted successfully"
     }
 
+@app.patch("/tasks/{task_id}", response_model=TaskResponse)
+def patch_task(
+    task_id: int,
+    task_data: TaskPatch,
+    db: Session = Depends(get_db)
+):
+    task = db.query(Task).filter(Task.id == task_id).first()
+
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    update_data = task_data.model_dump(exclude_unset=True)
+
+    for key, value in update_data.items():
+        setattr(task, key, value)
+
+    db.commit()
+    db.refresh(task)
+
+    return task

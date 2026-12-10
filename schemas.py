@@ -11,7 +11,10 @@ class TaskCreate(BaseModel):
 
     completed: bool = False
 
-    priority: str = "Medium"
+    priority: str = Field(
+    default="Medium",
+    pattern="^(High|Medium|Low)$"
+    )
 
 
 
@@ -19,7 +22,10 @@ class TaskUpdate(BaseModel):
     title: str = Field(min_length=3, max_length=150)
     description: Optional[str] = None
     completed: bool = False
-    priority: str = "Medium"
+    priority: str = Field(
+    default="Medium",
+    pattern="^(High|Medium|Low)$"
+    )
 
 class TaskResponse(BaseModel):
 
@@ -37,4 +43,13 @@ class TaskResponse(BaseModel):
 
     model_config = {
         "from_attributes": True
-    }    
+    }   
+
+class TaskPatch(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=3, max_length=150)
+    description: Optional[str] = None
+    completed: Optional[bool] = None
+    priority: Optional[str] = Field(
+    default=None,
+    pattern="^(High|Medium|Low)$"
+    )
